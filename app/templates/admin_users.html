@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Users - SQLi Leak Shield{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Users</h1>
+    <p class="page-subtitle">Create accounts, assign roles, and enable or disable access.</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="card" aria-labelledby="create-user-title">
+  <h2 id="create-user-title" class="card-title">Create user</h2>
+  <p class="card-subtitle">Passwords are hashed with Argon2id before storage.</p>
+  <form method="post" action="{{ url_for('admin.create_user') }}" class="filter-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" required minlength="3" maxlength="50">
+    </div>
+    <div>
+      <label for="password">Password (min 8 chars)</label>
+      <input id="password" name="password" type="password" required minlength="8">
+    </div>
+    <div>
+      <label for="role">Role</label>
+      <select id="role" name="role">
+        {% for r in allowed_roles %}
+          <option value="{{ r }}">{{ r|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Create user</button>
+    </div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="users-table-title">
+  <h2 id="users-table-title" class="card-title">All accounts</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Username</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Change role</th>
+          <th>Account action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+          <tr>
+            <td>{{ u.id }}</td>
+            <td><strong>{{ u.username }}</strong></td>
+            <td><span class="role-badge role-{{ u.role }}">{{ u.role|capitalize }}</span></td>
+            <td>
+              {% if u.is_active %}
+                <span class="risk-badge risk-low">Active</span>
+              {% else %}
+                <span class="risk-badge risk-high">Disabled</span>
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('admin.change_user_role', target_id=u.id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="role-{{ u.id }}" class="skip-link">Role for {{ u.username }}</label>
+                <select id="role-{{ u.id }}" name="role">
+                  {% for r in allowed_roles %}
+                    <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r|capitalize }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('admin.toggle_user_active', target_id=u.id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if u.is_active %}
+                  <input type="hidden" name="is_active" value="0">
+                  <button type="submit" class="btn btn-secondary btn-sm">Disable</button>
+                {% else %}
+                  <input type="hidden" name="is_active" value="1">
+                  <button type="submit" class="btn btn-secondary btn-sm">Enable</button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

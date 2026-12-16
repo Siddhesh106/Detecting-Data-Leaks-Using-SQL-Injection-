@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}SQLi Leak Shield{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  {% block shell %}
+  {% if session.get('user_id') %}
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-top">
+        <a class="brand" href="{{ url_for('auth.index') }}">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+          <span>SQLi Leak Shield</span>
+        </a>
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="sidebar-collapse">Menu</button>
+      </div>
+
+      <div class="sidebar-collapse" id="sidebar-collapse">
+        <nav class="sidebar-nav">
+          {% set role = session.get('role', 'viewer') %}
+          {% set ep = request.endpoint or '' %}
+
+          <div class="nav-section-label">Workspace</div>
+          <a class="nav-link {% if ep == 'user.profile' or (ep == 'user.dashboard' and role == 'viewer') %}active{% endif %}" href="{{ url_for('user.profile') }}">Profile</a>
+          <a class="nav-link {% if ep == 'user.products' %}active{% endif %}" href="{{ url_for('user.products') }}">Product search</a>
+
+          {% if role in ('analyst', 'admin') %}
+            <div class="nav-section-label">Security</div>
+            <a class="nav-link {% if ep == 'user.dashboard' %}active{% endif %}" href="{{ url_for('user.dashboard') }}">Security overview</a>
+            <a class="nav-link {% if ep in ('admin.events', 'admin.logs') %}active{% endif %}" href="{{ url_for('admin.logs') }}">Detection logs</a>
+            <a class="nav-link {% if ep in ('admin.reports', 'admin.reports_alias') %}active{% endif %}" href="{{ url_for('admin.reports_alias') }}">Reports</a>
+          {% endif %}
+
+          {% if role == 'admin' %}
+            <div class="nav-section-label">Administration</div>
+            <a class="nav-link {% if ep in ('admin.demo', 'admin.demo_alias') %}active{% endif %}" href="{{ url_for('admin.demo_alias') }}">Capability code demo</a>
+            <a class="nav-link {% if ep in ('admin.users_list', 'admin.users_alias') %}active{% endif %}" href="{{ url_for('admin.users_alias') }}">Users</a>
+          {% endif %}
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="user-summary">
+            <span class="user-name">{{ session.get('username') }}</span>
+            <span class="role-badge role-{{ role }}">{{ role|capitalize }}</span>
+          </div>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-secondary btn-sm btn-block">Sign out</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <main id="main-content" class="main-area">
+      <div class="content-wrap">
+        {% block page_header %}{% endblock %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-list" role="status" aria-live="polite">
+              {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+  {% else %}
+  <main id="main-content" class="auth-shell">
+    <div style="width: 100%; max-width: 420px;">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-list" role="status" aria-live="polite">
+            {% for category, message in messages %}
+              <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block auth_content %}{% endblock %}
+    </div>
+  </main>
+  {% endif %}
+  {% endblock %}
+
+  <script>
+    (function () {
+      var btn = document.getElementById("menu-toggle");
+      var panel = document.getElementById("sidebar-collapse");
+      if (btn && panel) {
+        btn.addEventListener("click", function () {
+          var open = panel.classList.toggle("is-open");
+          btn.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+      }
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

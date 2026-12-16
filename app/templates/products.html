@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Product search - SQLi Leak Shield{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Product search</h1>
+    <p class="page-subtitle">Search the product catalog with parameterized queries and leak detection.</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form method="get" action="{{ url_for('user.products') }}" class="search-row">
+    <div class="form-group">
+      <label for="product-q">Search products</label>
+      <input id="product-q" name="q" type="text" maxlength="100" value="{{ search_term }}" placeholder="Search by name, category, or description...">
+    </div>
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+
+  {% if products %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Category</th>
+            <th>Price</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in products %}
+            <tr>
+              <td>{{ p.name }}</td>
+              <td>{{ p.category }}</td>
+              <td>${{ "%.2f"|format(p.price_cents / 100) }}</td>
+              <td>{{ p.description }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">No matching products found.</p>
+  {% endif %}
+</section>
+{% endblock %}

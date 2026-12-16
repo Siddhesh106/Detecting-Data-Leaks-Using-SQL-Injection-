@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}Detection logs - SQLi Leak Shield{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Detection logs</h1>
+    <p class="page-subtitle">Inspect blocked requests and security alerts across Layer 1 and Layer 2.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('admin.reports_csv_alias', start_date=start_date, end_date=end_date, event_type=selected_type, risk_level=selected_risk) }}">Download CSV</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="card" aria-labelledby="log-filters-title">
+  <h2 id="log-filters-title" class="card-title">Filter events</h2>
+  <form method="get" action="{{ url_for('admin.logs') }}" class="filter-grid">
+    <div>
+      <label for="date_range">Date</label>
+      <select id="date_range" name="date_range">
+        <option value="all" {% if date_range == 'all' %}selected{% endif %}>All time</option>
+        <option value="today" {% if date_range == 'today' %}selected{% endif %}>Today</option>
+        <option value="7d" {% if date_range == '7d' %}selected{% endif %}>Last 7 days</option>
+        <option value="30d" {% if date_range == '30d' %}selected{% endif %}>Last 30 days</option>
+        <option value="custom" {% if date_range == 'custom' %}selected{% endif %}>Custom</option>
+      </select>
+    </div>
+
+    <div id="custom-from-wrap" class="{% if date_range != 'custom' %}hidden{% endif %}">
+      <label for="start_date">From</label>
+      <input id="start_date" name="start_date" type="date" value="{{ start_date }}">
+    </div>
+
+    <div id="custom-to-wrap" class="{% if date_range != 'custom' %}hidden{% endif %}">
+      <label for="end_date">To</label>
+      <input id="end_date" name="end_date" type="date" value="{{ end_date }}">
+    </div>
+
+    <div>
+      <label for="event_type">Attack type</label>
+      <select id="event_type" name="event_type">
+        <option value="">All types</option>
+        {% for t in event_types %}
+          <option value="{{ t }}" {% if selected_type == t %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="risk_level">Risk</label>
+      <select id="risk_level" name="risk_level">
+        <option value="">All levels</option>
+        {% for r in risk_levels %}
+          <option value="{{ r }}" {% if selected_risk == r %}selected{% endif %}>{{ r }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="q">IP or page</label>
+      <input id="q" name="q" type="text" maxlength="100" value="{{ q_text }}" placeholder="e.g. 203.0.113.10 or /dashboard">
+    </div>
+
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Apply filters</button>
+    </div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="events-table-title">
+  <h2 id="events-table-title" class="card-title">Events</h2>
+  <p class="card-subtitle">Select any row to inspect the captured input and detection details.</p>
+
+  {% if events %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>User</th>
+            <th>Source IP</th>
+            <th>Page</th>
+            <th>Reason</th>
+            <th>Risk</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in events %}
+            <tr
+              class="is-selectable"
+              tabindex="0"
+              data-input="{{ e.input_received }}"
+              data-caught="{{ e.caught_by }}"
+              data-rule="{{ e.rule }}"
+              data-what="{{ e.what_happened }}"
+            >
+              <td>{{ e.event_time }}</td>
+              <td>{{ e.username }}</td>
+              <td>{{ e.ip_address }}</td>
+              <td><code>{{ e.endpoint }}</code></td>
+              <td>{{ e.reason }}</td>
+              <td><span class="risk-badge risk-{{ e.risk_level|lower }}">{{ e.risk_level }}</span></td>
+              <td>{{ e.result }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">No matching detection logs found.</p>
+  {% endif %}
+
+  <div class="pagination-bar">
+    <span class="muted">Showing {{ showing_start }} to {{ showing_end }} of {{ total_events }}</span>
+    <div class="filter-actions">
+      {% if has_prev %}
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.logs', page=page-1, date_range=date_range, start_date=start_date, end_date=end_date, event_type=selected_type, risk_level=selected_risk, q=q_text) }}">Previous</a>
+      {% else %}
+        <button type="button" class="btn btn-secondary btn-sm" disabled>Previous</button>
+      {% endif %}
+      {% if has_next %}
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.logs', page=page+1, date_range=date_range, start_date=start_date, end_date=end_date, event_type=selected_type, risk_level=selected_risk, q=q_text) }}">Next</a>
+      {% else %}
+        <button type="button" class="btn btn-secondary btn-sm" disabled>Next</button>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section id="selected-event-panel" class="card hidden" aria-labelledby="selected-event-title" aria-live="polite">
+  <h2 id="selected-event-title" class="card-title">Selected event</h2>
+  <div class="detail-grid">
+    <div class="tile">
+      <div class="tile-label">Caught by</div>
+      <div class="tile-value" id="detail-caught">-</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Rule</div>
+      <div class="tile-value" id="detail-rule">-</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">What happened</div>
+      <div class="tile-value" id="detail-what">-</div>
+    </div>
+  </div>
+  <div style="margin-top: 0.75rem;">
+    <div class="tile-label">Input received (plain text)</div>
+    <pre class="code-box" id="detail-input"></pre>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var dateRange = document.getElementById("date_range");
+    var fromWrap = document.getElementById("custom-from-wrap");
+    var toWrap = document.getElementById("custom-to-wrap");
+    if (dateRange && fromWrap && toWrap) {
+      dateRange.addEventListener("change", function () {
+        var isCustom = dateRange.value === "custom";
+        fromWrap.classList.toggle("hidden", !isCustom);
+        toWrap.classList.toggle("hidden", !isCustom);
+      });
+    }
+
+    var rows = document.querySelectorAll("tbody tr.is-selectable");
+    var panel = document.getElementById("selected-event-panel");
+    var detailInput = document.getElementById("detail-input");
+    var detailCaught = document.getElementById("detail-caught");
+    var detailRule = document.getElementById("detail-rule");
+    var detailWhat = document.getElementById("detail-what");
+
+    function selectRow(row) {
+      rows.forEach(function (r) { r.classList.remove("is-selected"); });
+      row.classList.add("is-selected");
+      detailInput.textContent = row.dataset.input || "";
+      detailCaught.textContent = row.dataset.caught || "-";
+      detailRule.textContent = row.dataset.rule || "-";
+      detailWhat.textContent = row.dataset.what || "-";
+      panel.classList.remove("hidden");
+    }
+
+    rows.forEach(function (row) {
+      row.addEventListener("click", function () { selectRow(row); });
+      row.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          selectRow(row);
+        }
+      });
+    });
+  });
+</script>
+{% endblock %}

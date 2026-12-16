@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Security overview - SQLi Leak Shield{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Security overview</h1>
+    <p class="page-subtitle">Last 24 hours &middot; Last updated: {{ last_updated }}</p>
+  </div>
+  <div class="page-actions">
+    <span class="pill pill-green"><span class="pill-dot" aria-hidden="true"></span>Both protection layers active</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="stats-grid" aria-label="Security metrics">
+  <div class="stat-card">
+    <div class="stat-label">Requests inspected</div>
+    <div class="stat-value">{{ requests_inspected }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Blocked attempts</div>
+    <div class="stat-value">{{ blocked_attempts }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">High-risk events</div>
+    <div class="stat-value is-danger">{{ high_risk_events }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Open alerts</div>
+    <div class="stat-value">{{ open_alerts }}</div>
+  </div>
+</section>
+
+<div class="two-col-grid">
+  <section class="card" aria-labelledby="hourly-chart-title">
+    <h2 id="hourly-chart-title" class="card-title">Blocked attempts by hour</h2>
+    <p class="card-subtitle">Peak hour is highlighted in red.</p>
+    <div class="chart-box">
+      <canvas id="hourlyBlockedChart" aria-label="Blocked attempts by hour bar chart" role="img"></canvas>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="targeted-pages-title">
+    <h2 id="targeted-pages-title" class="card-title">Most targeted pages</h2>
+    <p class="card-subtitle">Endpoints with the highest blocked request volume in the last 24 hours.</p>
+    {% if top_pages %}
+      <div class="bar-list">
+        {% for item in top_pages %}
+          <div>
+            <div class="bar-item-head">
+              <span class="bar-item-label">{{ item.endpoint }}</span>
+              <span class="bar-item-count">{{ item.count }}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: {{ item.pct }}%;"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">No targeted pages recorded in the last 24 hours.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="recent-alerts-title">
+  <div class="page-header" style="margin-bottom: 0.75rem;">
+    <div>
+      <h2 id="recent-alerts-title" class="card-title">Recent alerts</h2>
+      <p class="card-subtitle" style="margin-bottom: 0;">Automated escalations from Layer 1 and Layer 2 monitors.</p>
+    </div>
+    <a href="{{ url_for('admin.logs') }}" class="btn btn-secondary btn-sm">View all logs</a>
+  </div>
+
+  {% if recent_alerts %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Alert</th>
+            <th>Page</th>
+            <th>Source IP</th>
+            <th>Risk</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in recent_alerts %}
+            <tr>
+              <td>{{ a.time }}</td>
+              <td><strong>{{ a.alert_type }}</strong></td>
+              <td>{{ a.page }}</td>
+              <td>{{ a.ip_address }}</td>
+              <td><span class="risk-badge risk-{{ a.risk|lower }}">{{ a.risk }}</span></td>
+              <td>{{ a.status }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">No alerts recorded in the last 24 hours.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var canvas = document.getElementById("hourlyBlockedChart");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    var labels = {{ hourly_labels | tojson }};
+    var counts = {{ hourly_counts | tojson }};
+    var peakIdx = {{ peak_hour_idx | tojson }};
+    var colors = counts.map(function (_v, idx) {
+      return idx === peakIdx ? "#dc2626" : "#0e6e7a";
+    });
+
+    new Chart(canvas.getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: labels,
+        datasets: [{
+          label: "Blocked attempts",
+          data: counts,
+          backgroundColor: colors,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8, color: "#5b6676" }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { precision: 0, color: "#5b6676" },
+            grid: { color: "#e2e8f0" }
+          }
+        }
+      }
+    });
+  });
+</script>
+{% endblock %}

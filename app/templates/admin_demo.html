@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Capability code demo - SQLi Leak Shield{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Capability code demo</h1>
+    <p class="page-subtitle">Test Layer 2 HMAC-SHA256 capability verification, expiry, and one-time nonce enforcement.</p>
+  </div>
+  <div class="page-actions">
+    <span class="pill pill-green"><span class="pill-dot" aria-hidden="true"></span>Layer 2 active</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="card" aria-labelledby="issue-card-title">
+  <div class="page-header" style="margin-bottom: 0.75rem;">
+    <div>
+      <h2 id="issue-card-title" class="card-title">1. Issue a code</h2>
+      <p class="card-subtitle" style="margin-bottom: 0;">Signed with HMAC-SHA256, bound to the current user and query ID.</p>
+    </div>
+    <form method="post" action="{{ url_for('admin.demo') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" name="mode" value="issue" class="btn btn-secondary">Issue new code</button>
+    </form>
+  </div>
+
+  <pre class="code-box" id="issued-code-box">{{ fresh_token }}</pre>
+
+  <div class="tiles-grid">
+    <div class="tile">
+      <div class="tile-label">User</div>
+      <div class="tile-value">{{ token_user }}</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Query ID</div>
+      <div class="tile-value"><code>{{ token_query_id }}</code></div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Expires in</div>
+      <div class="tile-value" id="expires-countdown">2:00</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Nonce status</div>
+      <div class="tile-value">{{ nonce_status }}</div>
+    </div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="submit-card-title">
+  <h2 id="submit-card-title" class="card-title">2. Submit it</h2>
+  <p class="card-subtitle">Choose how to submit the capability code to the verifier.</p>
+
+  <form method="post" action="{{ url_for('admin.demo') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+      <label for="cap_token">Capability code</label>
+      <textarea id="cap_token" name="cap_token" rows="3">{{ fresh_token }}</textarea>
+    </div>
+
+    <div class="btn-group">
+      <button type="submit" name="mode" value="unchanged" class="btn btn-primary">Submit unchanged</button>
+      <button type="submit" name="mode" value="altered" class="btn btn-secondary">Alter one character</button>
+      <button type="submit" name="mode" value="reused" class="btn btn-secondary">Reuse used code</button>
+      <button type="submit" name="mode" value="expired" class="btn btn-secondary">Submit after expiry</button>
+    </div>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="result-card-title">
+  <h2 id="result-card-title" class="card-title">3. Verification result</h2>
+  {% if result_message %}
+    <div class="flash {{ 'flash-success' if result_ok else 'flash-error' }}" style="margin-top: 0.75rem;">
+      <strong>{{ result_message }}</strong>
+    </div>
+    <p class="muted" style="margin-bottom: 0;">
+      Tested mode: <code>{{ tested_mode }}</code>. Layer 2 checks HMAC-SHA256 signature, user &amp; role binding, query ID, expiration timestamp, and one-time nonce uniqueness in PostgreSQL.
+    </p>
+  {% else %}
+    <p class="muted" style="margin-bottom: 0;">Submit a capability code above to inspect the Layer 2 verification outcome.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var el = document.getElementById("expires-countdown");
+    if (!el) return;
+    var remaining = 120;
+    function render() {
+      var mins = Math.floor(remaining / 60);
+      var secs = remaining % 60;
+      el.textContent = mins + ":" + (secs < 10 ? "0" : "") + secs;
+    }
+    render();
+    var timer = setInterval(function () {
+      remaining -= 1;
+      if (remaining <= 0) {
+        remaining = 0;
+        render();
+        clearInterval(timer);
+        return;
+      }
+      render();
+    }, 1000);
+  });
+</script>
+{% endblock %}

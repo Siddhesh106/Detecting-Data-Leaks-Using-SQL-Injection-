@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} - SQLi Leak Shield{% endblock %}
+
+{% block auth_content %}
+<section class="auth-card">
+  <h1 class="auth-title">{{ title }}</h1>
+  <p class="auth-subtitle">{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('auth.index') }}">Return home</a>
+</section>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="page-subtitle">{{ message }}</p>
+  <div style="margin-top: 1rem;">
+    <a class="btn btn-primary" href="{{ url_for('auth.index') }}">Return home</a>
+  </div>
+</section>
+{% endblock %}

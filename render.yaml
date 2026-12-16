@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: detecting-data-leaks-sqli
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 2
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: FLASK_ENV
+        value: production
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: FLASK_SECRET_KEY
+        sync: false
+      - key: AES_KEY_HEX
+        sync: false
+      - key: CAPABILITY_HMAC_KEY_HEX
+        sync: false
+      - key: DATABASE_URL
+        sync: false

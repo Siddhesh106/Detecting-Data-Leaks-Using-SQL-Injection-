@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Profile - SQLi Leak Shield{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Profile</h1>
+    <p class="page-subtitle">Phone and address are encrypted with AES-256-GCM using a fresh nonce on every save.</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="card" aria-labelledby="profile-card-title">
+  <h2 id="profile-card-title" class="card-title">Encrypted contact details</h2>
+  <p class="card-subtitle">Protected by Layer 1 input validation and Layer 2 capability verification.</p>
+
+  <form method="post" action="{{ url_for('user.profile') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="cap_token" value="{{ profile_cap }}">
+
+    <div class="form-group">
+      <label for="phone">Phone</label>
+      <input id="phone" name="phone" type="text" maxlength="30" value="{{ phone }}" placeholder="+1-555-0100">
+    </div>
+
+    <div class="form-group">
+      <label for="address">Address</label>
+      <input id="address" name="address" type="text" maxlength="200" value="{{ address }}" placeholder="123 College Ave">
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save profile</button>
+  </form>
+</section>
+{% endblock %}

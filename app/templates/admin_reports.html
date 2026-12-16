@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Reports - SQLi Leak Shield{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports</h1>
+    <p class="page-subtitle">Summary (Total: {{ total_count }}) &middot; Export Excel-safe CSV reports.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{{ url_for('admin.reports_csv', start_date=start_date, end_date=end_date, event_type=selected_type, risk_level=selected_risk) }}">Download CSV</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="card" aria-labelledby="report-filters-title">
+  <h2 id="report-filters-title" class="card-title">Report filters</h2>
+  <form method="get" action="{{ url_for('admin.reports') }}" class="filter-grid">
+    <div>
+      <label for="start_date">From</label>
+      <input id="start_date" name="start_date" type="date" value="{{ start_date }}">
+    </div>
+    <div>
+      <label for="end_date">To</label>
+      <input id="end_date" name="end_date" type="date" value="{{ end_date }}">
+    </div>
+    <div>
+      <label for="event_type">Attack type</label>
+      <select id="event_type" name="event_type">
+        <option value="">All types</option>
+        {% for t in event_types %}
+          <option value="{{ t }}" {% if selected_type == t %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="risk_level">Risk</label>
+      <select id="risk_level" name="risk_level">
+        <option value="">All levels</option>
+        {% for r in risk_levels %}
+          <option value="{{ r }}" {% if selected_risk == r %}selected{% endif %}>{{ r }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Apply filters</button>
+    </div>
+  </form>
+</section>
+
+<section class="stats-grid" aria-label="Report summary">
+  <div class="stat-card">
+    <div class="stat-label">Total detections</div>
+    <div class="stat-value">{{ total_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">High risk</div>
+    <div class="stat-value is-danger">{{ high_risk_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Unique IPs</div>
+    <div class="stat-value">{{ unique_ips }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Alerts raised</div>
+    <div class="stat-value">{{ alerts_raised }}</div>
+  </div>
+</section>
+
+<div class="two-col-grid">
+  <section class="card" aria-labelledby="daily-chart-title">
+    <h2 id="daily-chart-title" class="card-title">Detections per day</h2>
+    <p class="card-subtitle">Daily trend across matching security events.</p>
+    <div class="chart-box">
+      <canvas id="detectionsPerDayChart" aria-label="Detections per day line chart" role="img"></canvas>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="by-type-title">
+    <h2 id="by-type-title" class="card-title">By attack type</h2>
+    <p class="card-subtitle">Breakdown of detections by rule category.</p>
+    {% if counts %}
+      <div class="bar-list">
+        {% for c in counts %}
+          <div>
+            <div class="bar-item-head">
+              <span class="bar-item-label">{{ c.event_type }}</span>
+              <span class="bar-item-count">{{ c.total }}</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: {{ (c.total * 100 / max_type_count)|round(1) }}%;"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">No matching events for the selected filters.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="matching-events-title">
+  <h2 id="matching-events-title" class="card-title">Matching events ({{ rows|length }})</h2>
+  {% if rows %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Risk</th>
+            <th>IP Address</th>
+            <th>User</th>
+            <th>Endpoint</th>
+            <th>Type</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td>{{ r.event_time }}</td>
+              <td><span class="risk-badge risk-{{ (r.risk_level or 'Low')|lower }}">{{ r.risk_level or 'Low' }}</span></td>
+              <td>{{ r.ip_address }}</td>
+              <td>{{ r.username or "-" }}</td>
+              <td><code>{{ r.endpoint }}</code></td>
+              <td><code>{{ r.event_type }}</code></td>
+              <td>{{ r.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">No events found.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var canvas = document.getElementById("detectionsPerDayChart");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    var labels = {{ daily_labels | tojson }};
+    var counts = {{ daily_counts | tojson }};
+
+    new Chart(canvas.getContext("2d"), {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [{
+          label: "Detections",
+          data: counts,
+          borderColor: "#0e6e7a",
+          backgroundColor: "rgba(14, 110, 122, 0.12)",
+          fill: true,
+          tension: 0.25,
+          pointRadius: 4,
+          pointBackgroundColor: "#0e6e7a"
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: "#5b6676" }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { precision: 0, color: "#5b6676" },
+            grid: { color: "#e2e8f0" }
+          }
+        }
+      }
+    });
+  });
+</script>
+{% endblock %}
