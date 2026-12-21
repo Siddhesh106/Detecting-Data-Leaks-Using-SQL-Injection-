@@ -65,6 +65,16 @@ class _RBACFakeCursor:
                     u["is_active"] = active
                     self._result = u
                     break
+        elif q.startswith("UPDATE users SET phone_nonce"):
+            p_n, p_c, a_n, a_c, uid = params
+            for u in self.store["users"].values():
+                if u["id"] == uid:
+                    u["phone_nonce"] = p_n
+                    u["phone_cipher"] = p_c
+                    u["address_nonce"] = a_n
+                    u["address_cipher"] = a_c
+                    self._result = u
+                    break
         elif "FROM products" in q:
             self._result = [
                 {"id": 1, "name": "USB-C Hub", "category": "Accessories", "price_cents": 2999, "description": "Adapter", "is_canary": False}
@@ -388,3 +398,75 @@ def test_ui_routes_sidebar_rbac_and_login_copy(monkeypatch):
 
     assert client.get("/demo").status_code == 200
     assert client.get("/users").status_code == 200
+
+
+def test_idor_mass_assignment_and_admin_self_demotion_blocked(monkeypatch):
+    from app.queries import Q_UPDATE_USER_PROFILE
+
+    store = _make_store()
+    store["users"]["viewer2"] = {
+        "id": 4,
+        "username": "viewer2",
+        "role": "viewer",
+        "is_active": True,
+        "phone_nonce": None,
+        "phone_cipher": None,
+        "address_nonce": None,
+        "address_cipher": None,
+    }
+    _patch_db(monkeypatch, store)
+    app = create_app({"TESTING": True, "WTF_CSRF_ENABLED": False})
+    viewer1 = app.test_client()
+    viewer2 = app.test_client()
+    admin = app.test_client()
+
+    with viewer1.session_transaction() as sess:
+        sess["user_id"] = 1
+        sess["username"] = "viewer1"
+        sess["role"] = "viewer"
+
+    with viewer2.session_transaction() as sess:
+        sess["user_id"] = 4
+        sess["username"] = "viewer2"
+        sess["role"] = "viewer"
+
+    with admin.session_transaction() as sess:
+        sess["user_id"] = 3
+        sess["username"] = "admin1"
+        sess["role"] = "admin"
+
+    # Mass assignment attempt on /profile cannot change role or target viewer2 (id=4)
+    tok_v1 = issue_capability(1, "viewer", Q_UPDATE_USER_PROFILE)
+    r_prof = viewer1.post(
+        "/profile",
+        data={
+            "phone": "555-1111",
+            "address": "10 Main St",
+            "cap_token": tok_v1,
+            "user_id": "4",
+            "id": "4",
+            "role": "admin",
+        },
+    )
+    assert r_prof.status_code == 302
+    assert store["users"]["viewer1"]["role"] == "viewer"
+    assert store["users"]["viewer1"]["phone_cipher"] is not None
+    assert store["users"]["viewer2"]["phone_cipher"] is None
+
+    # Cross-user capability token (viewer1's token submitted by viewer2) must be rejected with 403
+    tok_v1_again = issue_capability(1, "viewer", Q_UPDATE_USER_PROFILE)
+    r_cross = viewer2.post(
+        "/profile",
+        data={"phone": "555-9999", "address": "99 Bad St", "cap_token": tok_v1_again},
+    )
+    assert r_cross.status_code == 403
+    assert store["users"]["viewer2"]["phone_cipher"] is None
+
+    # Admin cannot demote their own account
+    r_demote = admin.post("/admin/users/3/role", data={"role": "viewer"})
+    assert r_demote.status_code == 302
+    assert store["users"]["admin1"]["role"] == "admin"
+
+    # Nonexistent target user ID returns 404 without leaking details
+    assert admin.post("/admin/users/9999/role", data={"role": "analyst"}).status_code == 404
+    assert admin.post("/admin/users/9999/toggle", data={"is_active": "0"}).status_code == 404

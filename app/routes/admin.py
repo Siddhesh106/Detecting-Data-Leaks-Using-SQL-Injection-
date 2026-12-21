@@ -62,7 +62,11 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 def excel_safe_cell(value: object) -> str:
     """Neutralize CSV formula injection so cells are safe to open in Excel."""
     text = "" if value is None else str(value)
-    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+    stripped = text.lstrip(" \t\r\n")
+    if text and (
+        text[0] in ("=", "+", "-", "@", "\t", "\r", "\n")
+        or (stripped and stripped[0] in ("=", "+", "-", "@"))
+    ):
         return "'" + text
     return text
 
@@ -447,8 +451,8 @@ def create_user():
     if not ok or len(username) < 3 or not username.replace("_", "").isalnum():
         flash("Username must be 3-50 alphanumeric or underscore characters.", "error")
         return redirect(url_for("admin.users_list"))
-    if len(password) < 8:
-        flash("Password must be at least 8 characters.", "error")
+    if len(password) < 8 or len(password) > 128:
+        flash("Password must be between 8 and 128 characters.", "error")
         return redirect(url_for("admin.users_list"))
     if new_role not in ALLOWED_ROLES:
         flash("Invalid role selected.", "error")
@@ -495,6 +499,10 @@ def change_user_role(target_id: int):
         flash("Invalid role.", "error")
         return redirect(url_for("admin.users_list"))
 
+    if target_id == actor_id and new_role != "admin":
+        flash("You cannot demote your own account.", "error")
+        return redirect(url_for("admin.users_list"))
+
     try:
         cap = issue_capability(actor_id, actor_role, Q_UPDATE_USER_ROLE)
         with get_connection() as conn:
@@ -502,15 +510,17 @@ def change_user_role(target_id: int):
             with conn.cursor() as cur:
                 cur.execute(get_query(Q_UPDATE_USER_ROLE), (new_role, target_id))
                 updated = cur.fetchone()
-            if updated:
-                log_security_event(
-                    ip,
-                    actor_name,
-                    f"/admin/users/{target_id}/role",
-                    f"Admin {actor_name} changed role of '{updated['username']}' to '{new_role}'.",
-                    event_type="role_change",
-                    conn=conn,
-                )
+            if not updated:
+                conn.commit()
+                return render_template("error.html", title="404 Not Found", message="Account not found."), 404
+            log_security_event(
+                ip,
+                actor_name,
+                f"/admin/users/{target_id}/role",
+                f"Admin {actor_name} changed role of '{updated['username']}' to '{new_role}'.",
+                event_type="role_change",
+                conn=conn,
+            )
             conn.commit()
         flash("User role updated.", "success")
     except Exception as err:
@@ -527,7 +537,11 @@ def toggle_user_active(target_id: int):
     actor_name = session["username"]
     actor_role = session["role"]
     ip = request.remote_addr or "unknown"
-    new_active = request.form.get("is_active") == "1"
+    raw_active = request.form.get("is_active")
+    if raw_active not in ("0", "1"):
+        flash("Invalid account status requested.", "error")
+        return redirect(url_for("admin.users_list"))
+    new_active = raw_active == "1"
 
     if target_id == actor_id and not new_active:
         flash("You cannot disable your own account.", "error")
@@ -540,17 +554,19 @@ def toggle_user_active(target_id: int):
             with conn.cursor() as cur:
                 cur.execute(get_query(Q_SET_USER_ACTIVE), (new_active, target_id))
                 updated = cur.fetchone()
-            if updated:
-                ev_type = "account_enabled" if new_active else "account_disabled"
-                action_word = "enabled" if new_active else "disabled"
-                log_security_event(
-                    ip,
-                    actor_name,
-                    f"/admin/users/{target_id}/toggle",
-                    f"Admin {actor_name} {action_word} account '{updated['username']}'.",
-                    event_type=ev_type,
-                    conn=conn,
-                )
+            if not updated:
+                conn.commit()
+                return render_template("error.html", title="404 Not Found", message="Account not found."), 404
+            ev_type = "account_enabled" if new_active else "account_disabled"
+            action_word = "enabled" if new_active else "disabled"
+            log_security_event(
+                ip,
+                actor_name,
+                f"/admin/users/{target_id}/toggle",
+                f"Admin {actor_name} {action_word} account '{updated['username']}'.",
+                event_type=ev_type,
+                conn=conn,
+            )
             conn.commit()
         flash("Account status updated.", "success")
     except Exception as err:
