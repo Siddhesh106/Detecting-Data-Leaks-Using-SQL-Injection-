@@ -4,7 +4,7 @@
 -- 1. Users table: Argon2id password hash + AES-256-GCM encrypted phone/address
 CREATE TABLE IF NOT EXISTS users (
     id              SERIAL PRIMARY KEY,
-    username        VARCHAR(50) UNIQUE NOT NULL,
+    username        VARCHAR(50) UNIQUE NOT NULL CHECK (char_length(username) >= 3),
     password_hash   TEXT NOT NULL,
     role            VARCHAR(20) NOT NULL DEFAULT 'viewer' CHECK (role IN ('viewer', 'analyst', 'admin')),
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,
@@ -59,3 +59,13 @@ CREATE TABLE IF NOT EXISTS security_alerts (
     username    VARCHAR(50),
     details     TEXT NOT NULL
 );
+
+-- Enable Row Level Security on every table (default-deny for anon/authenticated)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE used_nonces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE security_alerts ENABLE ROW LEVEL SECURITY;
+
+-- Revoke default public privileges
+REVOKE ALL ON TABLE users, products, used_nonces, security_events, security_alerts FROM PUBLIC;
