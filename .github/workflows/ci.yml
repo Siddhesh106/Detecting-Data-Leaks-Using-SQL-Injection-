@@ -37,7 +37,7 @@ jobs:
         run: pip-audit --local
 
       - name: Run pytest suite
-        run: pytest -v
+        run: python -m pytest -v
 
       - name: Run SQLi evaluation benchmark
         run: python scripts/run_eval.py
