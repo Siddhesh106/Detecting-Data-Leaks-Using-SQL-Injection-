@@ -1,0 +1,14 @@
+.venv/
+.git/
+.gitignore
+.env
+.env.example
+.pytest_cache/
+__pycache__/
+*.pyc
+*.db
+docs/
+tests/
+README.md
+render.yaml
+Procfile
