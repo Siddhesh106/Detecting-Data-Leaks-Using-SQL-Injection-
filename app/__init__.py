@@ -1,13 +1,12 @@
 """Flask application factory."""
 
 import logging
-import os
 from flask import Flask, render_template
 from flask_wtf.csrf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
-from app.config import Config
+from app.config import Config, is_production_env
 
 csrf = CSRFProtect()
 limiter = Limiter(key_func=get_remote_address, default_limits=["200 per day", "60 per hour"])
@@ -22,7 +21,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     if test_config:
         app.config.update(test_config)
 
-    is_prod = os.environ.get("RENDER", "").lower() == "true" or os.environ.get("FLASK_ENV", "").lower() == "production"
+    is_prod = is_production_env()
     if not app.config.get("SECRET_KEY"):
         if is_prod and not app.config.get("TESTING"):
             raise RuntimeError("FLASK_SECRET_KEY must be set in production.")
@@ -66,6 +65,17 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.errorhandler(404)
     def not_found(_err):
         return render_template("error.html", title="404 Not Found", message="Page not found."), 404
+
+    @app.errorhandler(413)
+    def payload_too_large(_err):
+        return (
+            render_template(
+                "error.html",
+                title="413 Payload Too Large",
+                message="Request payload exceeds the maximum allowed size.",
+            ),
+            413,
+        )
 
     @app.errorhandler(429)
     def too_many_requests(_err):

@@ -13,6 +13,15 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return val.strip().lower() in ("1", "true", "yes", "on")
 
 
+def is_production_env() -> bool:
+    """Return True when running in a production deployment environment."""
+    return (
+        _env_bool("RENDER", False)
+        or bool(os.environ.get("K_SERVICE"))
+        or os.environ.get("FLASK_ENV", "").strip().lower() == "production"
+    )
+
+
 class Config:
     """Central configuration for the Flask app."""
 
@@ -23,9 +32,12 @@ class Config:
     TESTING = False
     WTF_CSRF_ENABLED = True
 
+    MAX_CONTENT_LENGTH = 1 * 1024 * 1024  # 1 MiB request body cap
+    RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
+
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", default=_env_bool("RENDER", False))
+    SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", default=is_production_env())
     PERMANENT_SESSION_LIFETIME = 3600
 
     @classmethod
