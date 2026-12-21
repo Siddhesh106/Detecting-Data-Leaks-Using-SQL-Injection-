@@ -100,6 +100,7 @@ _RISK_RULES: dict[str, tuple[str, str]] = {
     "tautology": ("Medium", "Authentication or filter bypass attempt (tautology)."),
     "comment_sequence": ("Medium", "SQL comment truncation attempt."),
     "capability_failure": ("Medium", "Missing, altered, expired, or replayed capability code."),
+    "failed_login": ("Medium", "Failed authentication attempt."),
     "validation_error": ("Low", "Input failed length, type, or format validation."),
     "role_change": ("Low", "Admin updated an account role."),
     "account_disabled": ("Low", "Admin disabled an account."),

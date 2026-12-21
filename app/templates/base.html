@@ -97,7 +97,7 @@
   {% endif %}
   {% endblock %}
 
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       var btn = document.getElementById("menu-toggle");
       var panel = document.getElementById("sidebar-collapse");

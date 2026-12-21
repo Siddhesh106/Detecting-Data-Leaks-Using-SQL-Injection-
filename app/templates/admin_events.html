@@ -154,7 +154,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   document.addEventListener("DOMContentLoaded", function () {
     var dateRange = document.getElementById("date_range");
     var fromWrap = document.getElementById("custom-from-wrap");

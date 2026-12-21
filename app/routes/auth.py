@@ -16,6 +16,8 @@ from app.security.detector import log_security_event, validate_input
 
 auth_bp = Blueprint("auth", __name__)
 logger = logging.getLogger(__name__)
+# Pre-computed Argon2id dummy hash so unknown-username logins perform constant-time verification.
+_DUMMY_HASH = hash_password("timing-equalizer-placeholder-not-used")
 
 
 def _refresh_session_user() -> dict | None:
@@ -82,7 +84,7 @@ def index():
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
-@limiter.limit("10 per minute")
+@limiter.limit("10 per minute", methods=["POST"])
 def register():
     if request.method == "GET":
         return render_template("register.html")
@@ -99,8 +101,8 @@ def register():
     if len(username) < 3 or not username.replace("_", "").isalnum():
         flash("Username must be 3-50 alphanumeric or underscore characters.", "error")
         return render_template("register.html"), 400
-    if len(password) < 8:
-        flash("Password must be at least 8 characters.", "error")
+    if len(password) < 8 or len(password) > 128:
+        flash("Password must be between 8 and 128 characters.", "error")
         return render_template("register.html"), 400
 
     pw_hash = hash_password(password)
@@ -121,6 +123,7 @@ def register():
         return render_template("register.html"), 500
 
     session.clear()
+    session.permanent = True
     session["user_id"] = user["id"]
     session["username"] = user["username"]
     session["role"] = user["role"]
@@ -129,7 +132,7 @@ def register():
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("15 per minute")
+@limiter.limit("10 per minute", methods=["POST"])
 def login():
     if request.method == "GET":
         return render_template("login.html")
@@ -137,7 +140,7 @@ def login():
     username = (request.form.get("username") or "").strip()
     password = request.form.get("password") or ""
 
-    if not username or not password:
+    if not username or not password or len(password) > 128:
         flash("Username or password is incorrect", "error")
         return render_template("login.html"), 400
 
@@ -158,7 +161,16 @@ def login():
         flash("Login failed. Please try again.", "error")
         return render_template("login.html"), 500
 
-    if not user or not verify_password(user["password_hash"], password):
+    pw_hash = user["password_hash"] if user else _DUMMY_HASH
+    password_ok = verify_password(pw_hash, password)
+    if not user or not password_ok:
+        log_security_event(
+            request.remote_addr or "unknown",
+            username[:50],
+            "/login",
+            "Failed sign-in attempt.",
+            event_type="failed_login",
+        )
         flash("Username or password is incorrect", "error")
         return render_template("login.html"), 401
 
@@ -167,6 +179,7 @@ def login():
         return render_template("login.html"), 403
 
     session.clear()
+    session.permanent = True
     session["user_id"] = user["id"]
     session["username"] = user["username"]
     session["role"] = user["role"]

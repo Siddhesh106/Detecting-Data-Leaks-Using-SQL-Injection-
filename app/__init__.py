@@ -1,7 +1,8 @@
 """Flask application factory."""
 
 import logging
-from flask import Flask, render_template
+import secrets
+from flask import Flask, g, render_template, request, session
 from flask_wtf.csrf import CSRFProtect
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -42,15 +43,44 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(user_bp)
     app.register_blueprint(admin_bp)
 
+    @app.before_request
+    def generate_csp_nonce():
+        g.csp_nonce = secrets.token_urlsafe(16)
+
+    @app.context_processor
+    def inject_csp_nonce():
+        return {"csp_nonce": getattr(g, "csp_nonce", "")}
+
     @app.after_request
     def add_security_headers(response):
+        nonce = getattr(g, "csp_nonce", "")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none';",
+            "Permissions-Policy",
+            "geolocation=(), microphone=(), camera=(), payment=()",
         )
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            (
+                f"default-src 'self'; "
+                f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
+                f"style-src 'self' 'unsafe-inline'; "
+                f"img-src 'self' data:; "
+                f"object-src 'none'; "
+                f"base-uri 'self'; "
+                f"form-action 'self'; "
+                f"frame-ancestors 'none';"
+            ),
+        )
+        if request.is_secure or is_prod:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        if session.get("user_id") and request.endpoint != "static":
+            response.headers.setdefault("Cache-Control", "no-store, max-age=0")
         return response
 
     @app.route("/health")
